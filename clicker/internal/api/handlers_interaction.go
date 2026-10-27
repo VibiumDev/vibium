@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/vibium/clicker/internal/bidi"
 )
@@ -61,6 +62,7 @@ func (r *Router) handleVibiumDblclick(session *BrowserSession, cmd bidiCommand) 
 
 // handleVibiumFill handles the vibium:element.fill command.
 // Uses JS to set the element value, then dispatches input/change events.
+// A contenteditable is typed into instead (fillEditable).
 func (r *Router) handleVibiumFill(session *BrowserSession, cmd bidiCommand) {
 	ep := ExtractElementParams(cmd.Params)
 	value, _ := cmd.Params["value"].(string)
@@ -87,6 +89,13 @@ func (r *Router) handleVibiumFill(session *BrowserSession, cmd bidiCommand) {
 	if err != nil {
 		r.sendError(session, cmd.ID, fmt.Errorf("fill failed: %w", err))
 		return
+	}
+	if val == "contenteditable" {
+		if err := fillEditable(s, context, ep, value); err != nil {
+			r.sendError(session, cmd.ID, fmt.Errorf("fill failed: %w", err))
+			return
+		}
+		val = "ok"
 	}
 	if val != "ok" {
 		r.sendError(session, cmd.ID, fmt.Errorf("fill: %s", val))
@@ -176,7 +185,7 @@ func (r *Router) handleVibiumPress(session *BrowserSession, cmd bidiCommand) {
 }
 
 // handleVibiumClear handles the vibium:element.clear command.
-// Uses JS to clear the element value.
+// Uses JS to clear the element value, or deletes a contenteditable's contents.
 func (r *Router) handleVibiumClear(session *BrowserSession, cmd bidiCommand) {
 	ep := ExtractElementParams(cmd.Params)
 
@@ -202,6 +211,13 @@ func (r *Router) handleVibiumClear(session *BrowserSession, cmd bidiCommand) {
 	if err != nil {
 		r.sendError(session, cmd.ID, fmt.Errorf("clear failed: %w", err))
 		return
+	}
+	if val == "contenteditable" {
+		if err := fillEditable(s, context, ep, ""); err != nil {
+			r.sendError(session, cmd.ID, fmt.Errorf("clear failed: %w", err))
+			return
+		}
+		val = "ok"
 	}
 	if val != "ok" {
 		r.sendError(session, cmd.ID, fmt.Errorf("clear: %s", val))
@@ -820,7 +836,8 @@ func TapAtCenter(s Session, context string, info *ElementInfo) error {
 	return err
 }
 
-// Fill resolves an element with actionability checks and sets its value via JS.
+// Fill resolves an element with actionability checks and sets its value via
+// JS, or types over a contenteditable's contents (fillEditable).
 func Fill(s Session, context string, ep ElementParams, value string) error {
 	if _, err := resolveWithActionability(s, context, ep, FillChecks); err != nil {
 		return err
@@ -834,10 +851,198 @@ func Fill(s Session, context string, ep ElementParams, value string) error {
 	if err != nil {
 		return fmt.Errorf("fill failed: %w", err)
 	}
+	if val == "contenteditable" {
+		return fillEditable(s, context, ep, value)
+	}
 	if val != "ok" {
 		return fmt.Errorf("fill: %s", val)
 	}
 	return nil
+}
+
+// editableTextJS defines editableText: an element's text without an editor's
+// placeholder, a non-editable node laid out over the text. A non-editable
+// chip in the text, such as a mention, still counts.
+const editableTextJS = `const editableText = (n) => {
+	let t = '';
+	const w = n.ownerDocument.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+	for (let x; (x = w.nextNode());) {
+		const f = x.parentElement && x.parentElement.closest('[contenteditable="false"]');
+		const cs = f && n.contains(f) && f.ownerDocument.defaultView.getComputedStyle(f);
+		if (!cs || (cs.position !== 'absolute' && cs.position !== 'fixed' && cs.pointerEvents !== 'none')) t += x.data;
+	}
+	return t;
+};`
+
+// fillEditable replaces a contenteditable's text the way a user does: select
+// its contents and type over them with real keys, so the page sees
+// beforeinput and input and an editor that keeps its own model updates it.
+func fillEditable(s Session, context string, ep ElementParams, value string) error {
+	value = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
+	// A Tab key moves focus out of the editor in Chrome, so the rest of the
+	// value would land in the next field.
+	if strings.Contains(value, "\t") {
+		return fmt.Errorf("a contenteditable can't be filled with a tab")
+	}
+	script, args := buildElActionScript(ep,
+		[]string{"value"},
+		[]map[string]interface{}{{"type": "string", "value": value}},
+		`
+			let host = el;
+			while (host.parentElement && host.parentElement.isContentEditable) host = host.parentElement;
+			if (el.ownerDocument.designMode === 'on') host = el.ownerDocument.body;
+			host.focus();
+			if (host.getRootNode().activeElement !== host) {
+				return 'focus did not stay on the element, so nothing was typed';
+			}
+			// Backspace in an empty block merges it into the one before. Editors
+			// mark an empty block with a zero-width character.
+			`+editableTextJS+`
+			const current = editableText(el).replace(/[\u200B\uFEFF]/g, '').replace(/\u00A0/g, ' ');
+			const blank = current.replace(/[\t\n\r\f ]/g, '') === '' &&
+				!el.querySelector('img, video, audio, iframe, canvas, svg, object, embed, input, select, textarea');
+			if (value === '' && blank) return 'empty';
+			const r = el.ownerDocument.createRange();
+			r.selectNodeContents(el);
+			const sel = el.ownerDocument.getSelection();
+			sel.removeAllRanges();
+			sel.addRange(r);
+			// Typing can change what the locator matches, so the read-back after
+			// it uses this element rather than finding it again.
+			const path = [];
+			for (let n = el; n !== host; n = n.parentNode) path.unshift([...n.parentNode.childNodes].indexOf(n));
+			window[Symbol.for('vibium.fillTarget')] = { el, host, path };
+			return 'ok:' + JSON.stringify(current);
+		`)
+	resp, err := CallScript(s, context, script, args)
+	if err != nil {
+		return err
+	}
+	val, err := parseScriptResult(resp)
+	if err != nil {
+		return err
+	}
+	if val == "empty" {
+		return nil
+	}
+	if !strings.HasPrefix(val, "ok:") {
+		return fmt.Errorf("%s", val)
+	}
+	var before string
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(val, "ok:")), &before); err != nil {
+		return err
+	}
+	if value == "" {
+		err = PressKey(s, context, "Backspace")
+	} else {
+		// A newline is a line break, as in a textarea: a bare Enter submits
+		// many composers.
+		for i, line := range strings.Split(value, "\n") {
+			if i > 0 {
+				if err = PressKey(s, context, "Shift+Enter"); err != nil {
+					break
+				}
+			}
+			if line != "" {
+				if err = TypeText(s, context, line); err != nil {
+					break
+				}
+			}
+		}
+	}
+	got, readErr := filledText(s, context)
+	if err != nil {
+		return err
+	}
+	if readErr != nil {
+		return readErr
+	}
+	// A <br> leaves no character in textContent but a plaintext-only editor's
+	// line break does, so compare without line breaks.
+	norm := strings.NewReplacer("\n", "", "\u00a0", " ", "\u200b", "", "\ufeff", "")
+	want, old, after := norm.Replace(value), norm.Replace(before), norm.Replace(got.Text)
+	if after == want {
+		return nil
+	}
+	if !got.Focused {
+		return fmt.Errorf("focus left the element while typing; it holds %q", after)
+	}
+	if after == old {
+		return fmt.Errorf("contenteditable did not change; it holds %q", after)
+	}
+	// Only the old text right beside the new counts, so a page that reformats
+	// the typed text still passes.
+	bare := func(t string) string { return strings.Join(strings.Fields(t), "") }
+	b, w := bare(after), bare(want)
+	if k := bare(old); k != "" && (strings.Contains(b, k+w) || strings.Contains(b, w+k)) {
+		return fmt.Errorf("contenteditable kept its old text; it holds %q", after)
+	}
+	if b != w && strings.HasPrefix(w, b) {
+		return fmt.Errorf("contenteditable took only part of the value; it holds %q", after)
+	}
+	// The node at the old position may be another block, so only an exact
+	// match proves the edit.
+	if got.Replaced {
+		return fmt.Errorf("the element was replaced while typing; it holds %q", after)
+	}
+	// A page may reformat the text (case, punctuation, markdown), but the
+	// letters and digits must survive in order.
+	if alnum(after) != alnum(want) {
+		return fmt.Errorf("contenteditable holds %q, not the value", after)
+	}
+	return nil
+}
+
+func alnum(t string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, t)
+}
+
+type filledResult struct {
+	Text     string `json:"text"`
+	Focused  bool   `json:"focused"`
+	Replaced bool   `json:"replaced"`
+}
+
+// filledText reads back the element fillEditable pinned, and unpins it.
+func filledText(s Session, context string) (filledResult, error) {
+	resp, err := CallScript(s, context, `() => {
+		`+editableTextJS+`
+		const key = Symbol.for('vibium.fillTarget');
+		const pin = window[key];
+		delete window[key];
+		if (!pin || !pin.host.isConnected) return 'the element was removed while typing';
+		// An editor that re-renders its blocks replaces the element: read the
+		// node now in its place.
+		let el = pin.el;
+		const replaced = !el.isConnected;
+		if (replaced) {
+			el = pin.host;
+			for (const i of pin.path) el = el && el.childNodes[i];
+			if (!el || el.nodeType !== 1) return 'the element was replaced while typing, so the result could not be checked';
+		}
+		return JSON.stringify({
+			text: editableText(el),
+			focused: pin.host.getRootNode().activeElement === pin.host,
+			replaced,
+		});
+	}`, []map[string]interface{}{})
+	if err != nil {
+		return filledResult{}, err
+	}
+	raw, err := parseScriptResult(resp)
+	if err != nil {
+		return filledResult{}, err
+	}
+	var r filledResult
+	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+		return filledResult{}, fmt.Errorf("%s", raw)
+	}
+	return r, nil
 }
 
 // Caret modes reported by caretToEnd. Anything else means the caret is placed.
@@ -1303,6 +1508,18 @@ func buildSetValueScript(ep ElementParams, value string) (string, []map[string]i
 		[]map[string]interface{}{{"type": "string", "value": value}},
 		`
 			el.focus();
+			// On a contenteditable, assigning value only adds an expando, so the
+			// caller types instead. Form controls inside an editable region and
+			// page-defined value setters keep the setter; <li>'s built-in one doesn't.
+			const control = el instanceof window.HTMLInputElement || el instanceof window.HTMLTextAreaElement ||
+				el instanceof window.HTMLSelectElement;
+			let owner = el, valueDesc;
+			while (owner && !(valueDesc = Object.getOwnPropertyDescriptor(owner, 'value'))) owner = Object.getPrototypeOf(owner);
+			const ownValue = !!(valueDesc && valueDesc.set) && (owner === el ||
+				!/\[native code\]/.test(Function.prototype.toString.call(valueDesc.set)));
+			if (el.isContentEditable && !control && !ownValue) {
+				return 'contenteditable';
+			}
 			// Pick the native value setter for the element's ACTUAL type. Calling
 			// the HTMLInputElement setter on a <textarea> throws "Illegal
 			// invocation" because the setter validates its receiver (issue #117).
