@@ -681,7 +681,7 @@ public class Page {
 
     // ── HTTP Headers ────────────────────────────────────────────
 
-    /** Set extra HTTP headers for this page. */
+    /** Set extra HTTP headers for all requests in this page. An empty map clears them. */
     public void setHeaders(Map<String, String> headers) {
         JsonObject params = contextParams();
         params.add("headers", GSON.toJsonTree(headers));
@@ -1126,6 +1126,9 @@ public class Page {
                 return;
             }
         }
+
+        // Another Page object for this context owns the route that matched.
+        if (!matched.isEmpty()) return;
 
         // No matching route — continue the request so the page does not hang
         NETWORK_CALLBACKS.execute(() -> {
