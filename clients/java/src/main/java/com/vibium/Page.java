@@ -590,6 +590,20 @@ public class Page {
         client.send("vibium:page.setContent", params);
     }
 
+    /** Grant ("granted"), deny ("denied") or reset ("prompt") a permission for the page's own origin. */
+    public void setPermission(String name, String state) {
+        setPermission(name, state, null);
+    }
+
+    /** Grant, deny or reset a permission such as "geolocation" for an origin. */
+    public void setPermission(String name, String state, String origin) {
+        JsonObject params = contextParams();
+        params.addProperty("name", name);
+        params.addProperty("state", state);
+        if (origin != null) params.addProperty("origin", origin);
+        client.send("vibium:page.setPermission", params);
+    }
+
     /** Override geolocation. */
     public void setGeolocation(GeoCoords coords) {
         JsonObject params = contextParams();
@@ -688,7 +702,7 @@ public class Page {
 
     // ── HTTP Headers ────────────────────────────────────────────
 
-    /** Set extra HTTP headers for this page. */
+    /** Set extra HTTP headers for all requests in this page. An empty map clears them. */
     public void setHeaders(Map<String, String> headers) {
         JsonObject params = contextParams();
         params.add("headers", GSON.toJsonTree(headers));
@@ -1133,6 +1147,9 @@ public class Page {
                 return;
             }
         }
+
+        // Another Page object for this context owns the route that matched.
+        if (!matched.isEmpty()) return;
 
         // No matching route — continue the request so the page does not hang
         NETWORK_CALLBACKS.execute(() -> {

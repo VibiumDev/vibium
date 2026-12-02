@@ -149,6 +149,22 @@ func (h *Handlers) leaveActiveFrame() {
 	}
 }
 
+// rememberActiveFrame records a frame found by browser_frame as the ambient
+// context so the next CLI command runs inside it, and the page it belongs to
+// so navigation can leave it (#510). On nested frame calls pageCtx is itself
+// a frame, so the first recorded page is kept. A page-pinned call (concurrent
+// subagents) must not touch the shared ambient state, so it is a no-op then,
+// matching browserNavigate's guard (#863).
+func (h *Handlers) rememberActiveFrame(pageCtx, frameCtx string) {
+	if h.pageOverride != "" {
+		return
+	}
+	if h.activeFrameParent == "" {
+		h.activeFrameParent = pageCtx
+	}
+	h.activeContext = frameCtx
+}
+
 // clearFrameIfContextClosed drops the frame state when the closed context is
 // the frame's page (the frame dies with it) — keeping either would leave
 // later commands pointed at a dead frame (#510).
@@ -441,6 +457,8 @@ func (h *Handlers) dispatch(name string, args map[string]interface{}) (*ToolsCal
 		return h.browserEmulateMedia(args)
 	case "browser_set_geolocation":
 		return h.browserSetGeolocation(args)
+	case "browser_set_permission":
+		return h.browserSetPermission(args)
 	case "browser_set_content":
 		return h.browserSetContent(args)
 	case "browser_frames":
@@ -858,6 +876,8 @@ func mcpToolToMethod(name string) string {
 		return "vibium:page.emulateMedia"
 	case "browser_set_geolocation":
 		return "vibium:page.setGeolocation"
+	case "browser_set_permission":
+		return "vibium:page.setPermission"
 	case "browser_set_content":
 		return "vibium:page.setContent"
 
@@ -4161,6 +4181,29 @@ func (h *Handlers) browserSetGeolocation(args map[string]interface{}) (*ToolsCal
 	}, nil
 }
 
+// browserSetPermission grants, denies or resets a permission for an origin.
+func (h *Handlers) browserSetPermission(args map[string]interface{}) (*ToolsCallResult, error) {
+	if err := h.ensureBrowser(); err != nil {
+		return nil, err
+	}
+	name, _ := args["name"].(string)
+	state, _ := args["state"].(string)
+	origin, _ := args["origin"].(string)
+
+	s := h.newSession()
+	ctx, err := s.GetContextID()
+	if err != nil {
+		return nil, err
+	}
+	origin, err = api.SetPermission(s, ctx, name, state, origin)
+	if err != nil {
+		return nil, err
+	}
+	return &ToolsCallResult{
+		Content: []Content{{Type: "text", Text: fmt.Sprintf("Permission %s set to %s for %s", name, state, origin)}},
+	}, nil
+}
+
 // browserSetContent replaces the page HTML content.
 func (h *Handlers) browserSetContent(args map[string]interface{}) (*ToolsCallResult, error) {
 	if err := h.ensureBrowser(); err != nil {
@@ -4251,13 +4294,7 @@ func (h *Handlers) browserFrame(args map[string]interface{}) (*ToolsCallResult, 
 
 	// The daemon is the only thing that survives between CLI invocations, so
 	// without this the frame is forgotten before the next command runs.
-	// Remember the page it belongs to as well, so a later navigation can
-	// leave the frame instead of navigating inside it (#510). On nested
-	// frame calls ctx is itself a frame, so keep the first recorded page.
-	if h.activeFrameParent == "" {
-		h.activeFrameParent = ctx
-	}
-	h.activeContext = frame.Context
+	h.rememberActiveFrame(ctx, frame.Context)
 
 	result, _ := json.Marshal(frame)
 	return &ToolsCallResult{
