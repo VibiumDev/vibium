@@ -409,7 +409,7 @@ func GetToolSchemas() []Tool {
 				"properties": map[string]interface{}{
 					"index": map[string]interface{}{
 						"type":        "number",
-						"description": "Page index to close (default: 0, the current page); ignored when a page id is given",
+						"description": "Page index to close; omit to close the current page; ignored when a page id is given",
 						"default":     0,
 					},
 				},
