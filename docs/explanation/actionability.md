@@ -43,7 +43,7 @@ Different actions require different check sets. These are defined as Go slices i
 | **SelectChecks** | Visible + Enabled | `SelectOption` |
 | **ScrollChecks** | Stable | `ScrollIntoView` |
 
-`TypeInto` and `PressOn` use `ClickChecks` (they click to focus first, then type). `Fill` uses its own set because it sets the value via JavaScript rather than simulating keystrokes—it doesn't need the element to receive pointer events, but it does need the element to be editable.
+`TypeInto` and `PressOn` use `ClickChecks` (they click to focus first, then type). `Fill` uses its own set because it doesn't click: it doesn't need the element to receive pointer events, but it does need the element to be editable. For a form control it sets the value via JavaScript. A contenteditable has no value, so `Fill` focuses it, selects its contents and types over them with real keys; a `\n` in the value is a line break (Shift+Enter).
 
 ## How It Works
 
