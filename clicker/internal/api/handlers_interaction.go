@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/vibium/clicker/internal/bidi"
 )
@@ -152,6 +153,10 @@ func (r *Router) handleVibiumPress(session *BrowserSession, cmd bidiCommand) {
 		return
 	}
 
+	if _, err := keyComboParts(key); err != nil {
+		r.sendError(session, cmd.ID, err)
+		return
+	}
 	s := NewAPISession(r, session, context)
 	info, err := resolveWithActionability(s, context, ep, ClickChecks)
 	if err != nil {
@@ -686,37 +691,22 @@ func TypeText(s Session, context, text string) error {
 	return err
 }
 
+// releaseTimeout bounds the cleanup after a failed press, so a wedged
+// browser does not double the wait.
+const releaseTimeout = 5 * time.Second
+
 // PressKey presses a key or key combo (e.g. "Enter", "Control+a").
 func PressKey(s Session, context, key string) error {
-	parts := strings.Split(key, "+")
-	keyActions := make([]map[string]interface{}, 0)
-
-	if len(parts) == 1 {
-		resolved := bidi.ResolveKey(parts[0])
-		keyActions = append(keyActions,
-			map[string]interface{}{"type": "keyDown", "value": resolved},
-			map[string]interface{}{"type": "keyUp", "value": resolved},
-		)
-	} else {
-		for _, part := range parts[:len(parts)-1] {
-			keyActions = append(keyActions, map[string]interface{}{
-				"type":  "keyDown",
-				"value": bidi.ResolveKey(strings.TrimSpace(part)),
-			})
-		}
-
-		mainKey := bidi.ResolveKey(strings.TrimSpace(parts[len(parts)-1]))
-		keyActions = append(keyActions,
-			map[string]interface{}{"type": "keyDown", "value": mainKey},
-			map[string]interface{}{"type": "keyUp", "value": mainKey},
-		)
-
-		for i := len(parts) - 2; i >= 0; i-- {
-			keyActions = append(keyActions, map[string]interface{}{
-				"type":  "keyUp",
-				"value": bidi.ResolveKey(strings.TrimSpace(parts[i])),
-			})
-		}
+	parts, err := keyComboParts(key)
+	if err != nil {
+		return err
+	}
+	keyActions := make([]map[string]interface{}, 0, 2*len(parts))
+	for _, part := range parts {
+		keyActions = append(keyActions, map[string]interface{}{"type": "keyDown", "value": part})
+	}
+	for i := len(parts) - 1; i >= 0; i-- {
+		keyActions = append(keyActions, map[string]interface{}{"type": "keyUp", "value": parts[i]})
 	}
 
 	params := map[string]interface{}{
@@ -730,8 +720,58 @@ func PressKey(s Session, context, key string) error {
 		},
 	}
 
-	_, err := s.SendBidiCommand("input.performActions", params)
-	return err
+	if _, err := s.SendBidiCommand("input.performActions", params); err != nil {
+		// Chrome applies actions one by one, so a failure partway leaves the
+		// earlier keyDowns held for every later command. Lift this combo's own
+		// keys, one per call so the value Chrome rejected can't block the rest;
+		// a keyUp for a key that is not down does nothing.
+		for i := len(parts) - 1; i >= 0; i-- {
+			release := map[string]interface{}{
+				"context": context,
+				"actions": []map[string]interface{}{{"type": "key", "id": "keyboard", "actions": []map[string]interface{}{
+					{"type": "keyUp", "value": parts[i]},
+				}}},
+			}
+			_, _ = s.SendBidiCommandWithTimeout("input.performActions", release, releaseTimeout)
+		}
+		return err
+	}
+	return nil
+}
+
+// keyComboParts splits a combo like "Control+Shift+a" into resolved key
+// values, modifiers first. It refuses an empty part and a multi-letter ASCII
+// name that is not a known key, since Chrome rejects those only after
+// pressing the keys before them. Anything else goes to the engine, which
+// accepts any single grapheme.
+func keyComboParts(key string) ([]string, error) {
+	names := strings.Split(key, "+")
+	parts := make([]string, 0, len(names))
+	for _, name := range names {
+		// A single key is sent as written, so " ", "\t" and "\u00a0" still
+		// press themselves; only the parts of a combo are trimmed.
+		if len(names) > 1 {
+			name = strings.TrimSpace(name)
+		}
+		if name == "" {
+			return nil, fmt.Errorf("empty key in %q", key)
+		}
+		value := bidi.ResolveKey(name)
+		if value == name && len(name) > 1 && isASCII(name) {
+			return nil, fmt.Errorf("unknown key %q in %q: use a key name such as Enter, Control or ArrowUp, or a single character", name, key)
+		}
+		parts = append(parts, value)
+	}
+	return parts, nil
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // isChecked runs JS to check if an element is checked (for checkboxes/radios).
@@ -945,6 +985,9 @@ func TypeInto(s Session, context string, ep ElementParams, text string) error {
 
 // PressOn resolves an element with actionability checks, clicks to focus, and presses a key.
 func PressOn(s Session, context string, ep ElementParams, key string) error {
+	if _, err := keyComboParts(key); err != nil {
+		return err
+	}
 	info, err := resolveWithActionability(s, context, ep, ClickChecks)
 	if err != nil {
 		return err
