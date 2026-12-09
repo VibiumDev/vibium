@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
 )
 
@@ -13,7 +15,14 @@ func newCookiesCmd() *cobra.Command {
 
   vibium cookies "session" "abc123"
   # Set a cookie with name and value`,
-		Args: cobra.RangeArgs(0, 2),
+		// Setting needs both a name and a value; a lone name used to be
+		// swallowed and listed every cookie with exit 0.
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				return fmt.Errorf("setting a cookie needs a name and a value; pass no arguments to list cookies")
+			}
+			return cobra.RangeArgs(0, 2)(cmd, args)
+		},
 		Run: func(cmd *cobra.Command, args []string) {
 			if len(args) == 2 {
 				// Set cookie
