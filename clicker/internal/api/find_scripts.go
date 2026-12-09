@@ -93,9 +93,10 @@ func locateScript() string {
 				return Math.hypot(Math.max(a.left - r.right, r.left - a.right, 0), Math.max(a.top - r.bottom, r.top - a.bottom, 0));
 			};
 			const size = (el) => (text ? (el.textContent || '').length : 0);
+			// A hidden element has no box to measure from, so it ranks last.
 			found = found.filter((el) => !el.contains(anchor))
-				.map((el, i) => ({ el, gap: gap(el), size: size(el), i }))
-				.sort((p, q) => p.gap - q.gap || p.size - q.size || p.i - q.i)
+				.map((el, i) => ({ el, boxless: el.getClientRects().length === 0, gap: gap(el), size: size(el), i }))
+				.sort((p, q) => p.boxless - q.boxless || p.gap - q.gap || p.size - q.size || p.i - q.i)
 				.map((p) => p.el);
 			if (!all) found = found.slice(0, 1);
 		}

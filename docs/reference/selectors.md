@@ -140,7 +140,7 @@ vibe.find(new SelectorOptions().role("button").label("Log in"));
 vibe.find(new SelectorOptions().testid("submit-btn"));
 ```
 
-`near` settles which of several matches is meant: `{ role: 'button', text: 'Delete', near: '.account' }` picks the Delete button in or next to `.account`. Closeness is the gap between the two boxes, so a match inside the near element always wins. `findAll` returns the matches closest first.
+`near` settles which of several matches is meant: `{ role: 'button', text: 'Delete', near: '.account' }` picks the Delete button in or next to `.account`. Closeness is the gap between the two boxes, so a match inside the near element always wins. `findAll` returns the matches closest first. A hidden match, such as a `display:none` element, has no box and ranks last.
 
 Locators combine — `{ role: 'button', text: 'Save' }` requires both. When several elements match, the one with the shortest text wins, so an exact match beats a container that happens to include it.
 

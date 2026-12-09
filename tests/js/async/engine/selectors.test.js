@@ -211,5 +211,17 @@ describe('The near locator (#853)', () => {
       /near ranks css and structured locators/,
     );
   });
+
+  test('a hidden match ranks after a visible one', async () => {
+    await vibe.go(`${baseURL}/near-hidden`);
+    try {
+      const all = await vibe.findAll({ css: 'button', near: '.account' });
+      assert.deepStrictEqual(all.map((el) => el.info.text), ['Shown', 'Hidden']);
+      const el = await vibe.find({ css: 'button', near: '.account' });
+      assert.strictEqual(el.info.text, 'Shown');
+    } finally {
+      await vibe.go(`${baseURL}/near`);
+    }
+  });
 });
 

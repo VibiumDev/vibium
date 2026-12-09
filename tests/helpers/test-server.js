@@ -270,6 +270,14 @@ const NEAR_HTML = `<html><head><title>Near</title></head><body>
   </script>
 </body></html>`;
 
+// The hidden button has no box, so no distance to the near element.
+const NEAR_HIDDEN_HTML = `<html><head><title>Near hidden</title></head><body>
+  <span class="account">Account</span>
+  <button style="display:none">Hidden</button>
+  <div style="height:500px"></div>
+  <button>Shown</button>
+</body></html>`;
+
 const FRAME_INNER_HTML = `<html><head><title>Inner Frame</title></head><body>
   <h1 id="inner">Inside the frame</h1>
 </body></html>`;
@@ -367,6 +375,7 @@ const routes = {
   '/type-filter': TYPE_FILTER_HTML,
   '/nested-scope': NESTED_SCOPE_HTML,
   '/near': NEAR_HTML,
+  '/near-hidden': NEAR_HIDDEN_HTML,
   '/form-redirect': FORM_REDIRECT_HTML,
   '/slow-link': SLOW_LINK_HTML,
 };
