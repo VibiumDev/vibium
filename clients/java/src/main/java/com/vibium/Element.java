@@ -18,16 +18,17 @@ public class Element {
     private final BiDiClient client;
     private final String contextId;
     private final String selector;
-    private final int index;
+    /** findAll's position; null for find, which re-resolves by best match. */
+    private final Integer index;
     private final ElementInfo info;
     /** Semantic locator params (role/text/label/...) this element was found by. */
     private final Map<String, Object> params;
 
-    Element(BiDiClient client, String contextId, String selector, int index, ElementInfo info) {
+    Element(BiDiClient client, String contextId, String selector, Integer index, ElementInfo info) {
         this(client, contextId, selector, index, info, null);
     }
 
-    Element(BiDiClient client, String contextId, String selector, int index, ElementInfo info,
+    Element(BiDiClient client, String contextId, String selector, Integer index, ElementInfo info,
             Map<String, Object> params) {
         this.client = client;
         this.contextId = contextId;
@@ -102,11 +103,8 @@ public class Element {
         JsonObject params = elementParams();
         // The engine reads the target as a nested element-params object under the
         // "target" key, not flat "targetSelector"/"targetIndex" (issue #134).
-        JsonObject targetParams = new JsonObject();
-        targetParams.addProperty("selector", target.selector);
-        if (target.index > 0) {
-            targetParams.addProperty("index", target.index);
-        }
+        JsonObject targetParams = target.elementParams();
+        targetParams.remove("context");
         params.add("target", targetParams);
         client.send("vibium:element.dragTo", params);
     }
@@ -338,7 +336,7 @@ public class Element {
             JsonArray arr = result.has("elements") ? result.getAsJsonArray("elements") : new JsonArray();
             for (int i = 0; i < arr.size(); i++) {
                 JsonObject el = arr.get(i).getAsJsonObject();
-                elements.add(new Element(client, contextId, Page.handleSelector(el), 0, parseElementInfo(el), null));
+                elements.add(new Element(client, contextId, Page.handleSelector(el), null, parseElementInfo(el), null));
             }
             return elements;
         }
@@ -357,7 +355,7 @@ public class Element {
             params.add(e.getKey(), GSON.toJsonTree(e.getValue()));
         }
         params.addProperty("selector", selector);
-        if (index > 0) {
+        if (index != null) {
             params.addProperty("index", index);
         }
         return params;
@@ -396,7 +394,8 @@ public class Element {
     }
 
     private Element elementFromResult(JsonObject result, String selector, Map<String, Object> locator) {
-        int idx = result.has("index") ? result.get("index").getAsInt() : 0;
+        int i = result.has("index") ? result.get("index").getAsInt() : 0;
+        Integer idx = i > 0 ? i : null;
         ElementInfo eInfo = parseElementInfo(result);
         return new Element(client, contextId, selector, idx, eInfo, locator);
     }

@@ -273,9 +273,9 @@ public class Page {
         if (bare) params.addProperty("bare", true);
         JsonObject result = client.send("vibium:page.find", params);
         if (options.resolvedHandle()) {
-            return elementFromResult(result, handleSelector(result), 0);
+            return elementFromResult(result, handleSelector(result), null);
         }
-        return elementFromResult(result, options.css() != null ? options.css() : "", 0, locatorParams(options));
+        return elementFromResult(result, options.css() != null ? options.css() : "", null, locatorParams(options));
     }
 
     /**
@@ -326,7 +326,7 @@ public class Page {
             JsonArray arr = result.has("elements") ? result.getAsJsonArray("elements") : new JsonArray();
             for (int i = 0; i < arr.size(); i++) {
                 JsonObject el = arr.get(i).getAsJsonObject();
-                elements.add(new Element(client, contextId, handleSelector(el), 0, parseElementInfo(el), null));
+                elements.add(new Element(client, contextId, handleSelector(el), null, parseElementInfo(el), null));
             }
             return elements;
         }
@@ -481,7 +481,7 @@ public class Page {
             params.addProperty("timeout", options.timeout());
         }
         JsonObject result = client.send("vibium:page.waitFor", params);
-        return elementFromResult(result, selector, 0);
+        return elementFromResult(result, selector, null);
     }
 
     /** Wait for a JS function to return truthy. */
@@ -916,11 +916,11 @@ public class Page {
         return params;
     }
 
-    private Element elementFromResult(JsonObject result, String selector, int index) {
+    private Element elementFromResult(JsonObject result, String selector, Integer index) {
         return elementFromResult(result, selector, index, null);
     }
 
-    private Element elementFromResult(JsonObject result, String selector, int index,
+    private Element elementFromResult(JsonObject result, String selector, Integer index,
                                       Map<String, Object> locator) {
         ElementInfo info = parseElementInfo(result);
         return new Element(client, contextId, selector, index, info, locator);
