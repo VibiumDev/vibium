@@ -897,11 +897,11 @@ func mcpToolToMethod(name string) string {
 
 	// Map/highlight (vibium-specific)
 	case "browser_map":
-		return "vibium:page.eval"
+		return "vibium:page.map"
 	case "browser_diff_map":
 		return "vibium:page.eval"
 	case "browser_highlight":
-		return "vibium:page.eval"
+		return "vibium:element.highlight"
 
 	// Clock
 	case "page_clock_install":
