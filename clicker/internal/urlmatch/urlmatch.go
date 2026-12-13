@@ -63,6 +63,15 @@ func Compile(pattern string) (*Matcher, error) {
 	return e.m, e.err
 }
 
+// CompileNormalized builds a reusable Matcher after giving a plain absolute
+// URL the trailing-slash shape the browser reports, so a route or capture
+// registered for "http://example.com" matches "http://example.com/". Glob
+// patterns are compiled unchanged. Match does the same for one-shot checks;
+// callers that keep a Matcher (route and capture registries) use this.
+func CompileNormalized(pattern string) (*Matcher, error) {
+	return Compile(normalizePattern(pattern))
+}
+
 // Match reports whether url matches pattern. An empty pattern matches anything.
 func Match(pattern, u string) (bool, error) {
 	if pattern == "" {
