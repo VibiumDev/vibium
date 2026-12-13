@@ -73,10 +73,7 @@ func locateScript() string {
 		if (!semantic) {
 			found = all ? Array.from(pierceQueryAll(root, selector)) : [pierceQuery(root, selector)].filter(Boolean);
 		} else {
-			// <head> holds a <title> whose text can shadow the heading a
-			// reader means; nothing there can be interacted with.
-			found = collectMatches(root, selector, role, text, label, placeholder, alt, title, testid, xpath)
-				.filter((el) => !el.closest('head'));
+			found = collectMatches(root, selector, role, text, label, placeholder, alt, title, testid, xpath);
 			if (tag) found = found.filter((el) => el.tagName.toLowerCase() === tag);
 			if (name) found = found.filter((el) => getName(el).includes(name));
 			if (!all) found = [pickBest(found, text)].filter(Boolean);
