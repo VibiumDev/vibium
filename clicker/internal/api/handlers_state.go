@@ -326,7 +326,18 @@ func (r *Router) handleVibiumElIsEnabled(session *BrowserSession, cmd bidiComman
 		return
 	}
 
-	script, args := buildElBoolScript(ep, `return !el.disabled;`)
+	script, args := buildElBoolScript(ep, `
+		// Match the actionability enabled check (actionability.go CheckEnabled):
+		// the disabled attribute, aria-disabled, or a disabled fieldset (outside
+		// its legend) all make an element unusable, so the query must agree.
+		if (el.disabled === true) return false;
+		if (el.getAttribute('aria-disabled') === 'true') return false;
+		const fs = el.closest('fieldset[disabled]');
+		if (fs) {
+			const legend = fs.querySelector('legend');
+			if (!legend || !legend.contains(el)) return false;
+		}
+		return true;`)
 	enabled, err := r.evalBoolScript(session, context, script, args)
 	if err != nil {
 		r.sendError(session, cmd.ID, staleIndexHint(err, ep))
@@ -961,7 +972,18 @@ func IsVisible(s Session, context string, ep ElementParams) (bool, error) {
 
 // IsEnabled checks if an element is enabled (!disabled).
 func IsEnabled(s Session, context string, ep ElementParams) (bool, error) {
-	script, args := buildElBoolScript(ep, `return !el.disabled;`)
+	script, args := buildElBoolScript(ep, `
+		// Match the actionability enabled check (actionability.go CheckEnabled):
+		// the disabled attribute, aria-disabled, or a disabled fieldset (outside
+		// its legend) all make an element unusable, so the query must agree.
+		if (el.disabled === true) return false;
+		if (el.getAttribute('aria-disabled') === 'true') return false;
+		const fs = el.closest('fieldset[disabled]');
+		if (fs) {
+			const legend = fs.querySelector('legend');
+			if (!legend || !legend.contains(el)) return false;
+		}
+		return true;`)
 	return EvalBoolScript(s, context, script, args)
 }
 
