@@ -148,6 +148,21 @@ describe('Element State: enabled/checked/editable', () => {
     assert.strictEqual(enabled, true);
   });
 
+  test('isEnabled() reflects aria-disabled and a disabled fieldset (#919)', async () => {
+    const vibe = await bro.page();
+    await vibe.setContent(
+      '<button id="aria" aria-disabled="true">A</button>' +
+      '<fieldset disabled><input id="fs"></fieldset>' +
+      '<button id="ok">B</button>'
+    );
+    assert.strictEqual(await (await vibe.find({ css: '#aria' })).isEnabled(), false,
+      'aria-disabled must read as not enabled');
+    assert.strictEqual(await (await vibe.find({ css: '#fs' })).isEnabled(), false,
+      'an input in a disabled fieldset must read as not enabled');
+    assert.strictEqual(await (await vibe.find({ css: '#ok' })).isEnabled(), true,
+      'a plain button stays enabled');
+  });
+
   test('isSet() returns state of checkbox', async () => {
     const vibe = await bro.page();
     await vibe.go(`${baseURL}/checkboxes`);
