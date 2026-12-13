@@ -972,7 +972,25 @@ class _SyncCaptureNamespace:
         return _SyncCapturedDialog(self._page, timeout)
 
     def event(self, name: str, fn: Optional[Callable] = None, timeout: Optional[int] = None) -> Union[Any, _SyncCapturedEvent]:
-        """Wait for a named event."""
+        """Wait for a named event.
+
+        Known events route through their dedicated captures so the result is a
+        sync shape (a dict, or a SyncDownload) and a dialog is auto-dismissed,
+        matching capture.response/request/navigation/download/dialog. Without
+        this, response/request/download/dialog returned raw async objects whose
+        methods are coroutines, and dialog deadlocked the page (#915, #146).
+        """
+        if name == "response":
+            return self.response("**", fn, timeout)
+        if name == "request":
+            return self.request("**", fn, timeout)
+        if name == "navigation":
+            return self.navigation(fn, timeout)
+        if name == "download":
+            return self.download(fn, timeout)
+        if name == "dialog":
+            return self.dialog(fn, timeout)
+        # console and error are already sync-safe (ConsoleMessage / Exception).
         if fn is not None:
             wait_coro = self._page._loop.run(
                 self._page._async._setup_capture_event(name, timeout)
