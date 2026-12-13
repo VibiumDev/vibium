@@ -66,7 +66,7 @@ gpg --keyserver keyserver.ubuntu.com --recv-keys <KEY_ID>
 
 ## 4. Generate a Sonatype Token
 
-1. Go to [central.sonatype.com/account/token](https://central.sonatype.com/account/token)
+1. Sign in to the Central Portal and open the [user tokens page](https://central.sonatype.com/usertoken).
 2. Click **Generate User Token**
 3. Token Name: `vibium-publish`, Expiration: **Does not expire**
 4. You'll get a username and password (they look like random strings, not your login)
