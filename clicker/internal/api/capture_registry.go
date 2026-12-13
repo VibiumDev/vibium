@@ -48,7 +48,7 @@ func (cr *captureRegistry) add(p *pendingCapture) (int, chan json.RawMessage) {
 // register adds a one-shot network capture and returns its id and delivery
 // channel.
 func (cr *captureRegistry) register(eventMethod, context, pattern string) (int, chan json.RawMessage, error) {
-	matcher, err := urlmatch.Compile(pattern)
+	matcher, err := urlmatch.CompileNormalized(pattern)
 	if err != nil {
 		return 0, nil, err
 	}

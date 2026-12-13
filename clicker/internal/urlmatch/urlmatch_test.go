@@ -141,3 +141,32 @@ func TestCompileIsCached(t *testing.T) {
 		t.Error("Compile should return the memoized matcher for the same pattern")
 	}
 }
+
+// A route or capture registered for a bare origin must match the "/"-rooted
+// URL the browser reports. CompileNormalized gives the pattern that shape;
+// raw Compile does not (#911).
+func TestCompileNormalizedMatchesBareOrigin(t *testing.T) {
+	m, err := CompileNormalized("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Match("https://example.com/") {
+		t.Error("CompileNormalized should match the browser-reported https://example.com/")
+	}
+
+	raw, err := Compile("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw.Match("https://example.com/") {
+		t.Error("raw Compile should not match the trailing-slash form (this is why registries need CompileNormalized)")
+	}
+
+	g, err := CompileNormalized("**/api/**")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !g.Match("https://example.com/api/x") {
+		t.Error("glob patterns must still match through CompileNormalized")
+	}
+}

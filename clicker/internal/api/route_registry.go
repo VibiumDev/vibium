@@ -38,7 +38,7 @@ func newRouteRegistry() *routeRegistry {
 // id already serving the context; needIntercept reports that none exists yet
 // and the caller must create one and record it with setIntercept.
 func (rr *routeRegistry) add(context, pattern string) (interceptID string, needIntercept bool, err error) {
-	matcher, err := urlmatch.Compile(pattern)
+	matcher, err := urlmatch.CompileNormalized(pattern)
 	if err != nil {
 		return "", false, err
 	}
