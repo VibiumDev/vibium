@@ -61,7 +61,7 @@ var semanticKeys = []string{"tag", "role", "text", "label", "placeholder", "alt"
 var elementArgs = map[string][]string{
 	"click": {}, "dblclick": {}, "clear": {}, "unset": {}, "hover": {},
 	"focus": {}, "tap": {}, "scrollIntoView": {},
-	"fill": {"value"}, "type": {"text"}, "press": {"key"},
+	"fill": {"value"}, "type": {"value"}, "press": {"key"},
 	"selectOption": {"value"}, "setFiles": {"files"},
 	"dispatchEvent": {"eventType", "eventInit"},
 }
