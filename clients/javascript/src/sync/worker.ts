@@ -722,9 +722,11 @@ const handlers: Record<string, Handler> = {
   'page.captureNavigationFinish': async (args) => {
     const [pageId] = args as [number];
     const page = getPage(pageId);
+    // The async capture resolves to a bare URL string; return it unwrapped so
+    // the sync client matches async and Python, not a { url } object (#925).
     const url = await (page as any)._pendingCaptureNavigation;
     delete (page as any)._pendingCaptureNavigation;
-    return { url };
+    return url;
   },
 
   'page.captureDownloadStart': async (args) => {
