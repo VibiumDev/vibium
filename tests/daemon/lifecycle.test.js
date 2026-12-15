@@ -6,6 +6,8 @@
 const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert');
 const { execSync, spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { VIBIUM } = require('../helpers');
 
@@ -229,5 +231,46 @@ describe('Daemon: browser mode mismatch', () => {
     // only assert a mode when the user actually typed it.
     assert.match(clicker('--headless start'), /already running/i);
     assert.match(clicker('start'), /already running/i);
+  });
+});
+
+describe('Daemon: startup does not wait for the temp-dir sweep', { skip: process.platform === 'win32' }, () => {
+  // The sweep must list processes with `ps` before it deletes a leftover
+  // dir. A `ps` slower than the CLI's 5 s socket wait stands in for
+  // thousands of leftover dirs.
+  let dir, env, leftover;
+
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-'));
+    for (const d of ['bin', 'tmp']) fs.mkdirSync(path.join(dir, d));
+    fs.mkdirSync(path.join(dir, 'run'), { mode: 0o700 });
+    leftover = path.join(dir, 'tmp', 'org.chromium.Chromium.scoped_dir.0');
+    fs.mkdirSync(leftover);
+    const hourAgo = new Date(Date.now() - 3600 * 1000);
+    fs.utimesSync(leftover, hourAgo, hourAgo);
+    fs.writeFileSync(path.join(dir, 'bin', 'ps'), '#!/bin/sh\nsleep 8\nexec /bin/ps "$@"\n', { mode: 0o755 });
+    env = {
+      PATH: `${path.join(dir, 'bin')}${path.delimiter}${process.env.PATH}`,
+      TMPDIR: path.join(dir, 'tmp') + path.sep,
+      VIBIUM_RUNTIME_DIR: path.join(dir, 'run'),
+      VIBIUM_SESSION: 'sweep',
+    };
+  });
+
+  after(() => {
+    clickerAllowExit('daemon stop', { env, timeout: 15000 });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('daemon start answers while the sweep runs, and the sweep still runs', () => {
+    const t0 = Date.now();
+    assert.match(clicker('daemon start', { env, timeout: 15000 }), /Daemon started/);
+    assert.ok(Date.now() - t0 < 6000, `daemon start took ${Date.now() - t0} ms`);
+    assert.strictEqual(clickerJSON('daemon status', { env, timeout: 4000 }).running, true);
+    const deadline = Date.now() + 15000;
+    while (fs.existsSync(leftover) && Date.now() < deadline) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+    assert.ok(!fs.existsSync(leftover), 'the leftover dir was not swept');
   });
 });
