@@ -139,11 +139,17 @@ const browserAudioScript = `(channel) => {
     connect.call(mute, ctx.destination);
     const step = ctx.sampleRate / RATE;
     let out = [], outTime = 0, sum = 0, count = 0, pos = 0;
+    // A stalled main thread leaves Firefox's playbackTime ahead of the
+    // context clock for good. The smallest lead seen is the real one. A
+    // negative reading is skipped: it would stick for the page's life.
+    let lead = Infinity;
     tap.onaudioprocess = (e) => {
+      const ahead = e.playbackTime - ctx.currentTime;
+      if (ahead >= 0) lead = Math.min(lead, ahead);
       if (!A.capturing) { out = []; sum = count = pos = 0; return; }
       const left = e.inputBuffer.getChannelData(0);
       const right = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : left;
-      const base = clockAt(ctx, e.playbackTime);
+      const base = clockAt(ctx, ctx.currentTime + (lead < Infinity ? lead : 0));
       for (let i = 0; i < left.length; i++) {
         sum += (left[i] + right[i]) / 2;
         count++;
