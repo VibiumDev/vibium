@@ -115,8 +115,9 @@ func runPipe(connectURL string, connectHeaders http.Header, noBrowser bool, conn
 	// test timeout, `make test`'s pkill -9) leaks it, and nothing swept them.
 	// Parallel-safe: dirs referenced by a live process are spared (#706), and
 	// the minAge filter covers a dir between creation and launch.
+	// In the background: thousands of dirs take longer than the client waits.
 	if !noBrowser {
-		browser.CleanupOrphanedBrowserTempDirs(time.Minute)
+		go browser.CleanupOrphanedBrowserTempDirs(time.Minute)
 	}
 
 	router := api.NewRouter(engineName, headless, connectURL, connectHeaders, connectCaps)
