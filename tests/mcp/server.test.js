@@ -216,7 +216,7 @@ describe('MCP Server: Protocol', () => {
       'browser_set_locale', 'browser_set_viewport', 'browser_get_viewport',
       'browser_get_window', 'browser_set_window',
       'browser_emulate_media',
-      'browser_set_geolocation', 'browser_set_content',
+      'browser_set_geolocation', 'browser_set_permission', 'browser_set_content',
       'browser_frames', 'browser_frame',
       'browser_upload',
       'browser_record_start', 'browser_record_stop',
@@ -367,6 +367,24 @@ describe('MCP Server: Browser Tools', () => {
       await call('browser_set_locale', { locale: '' });
     }
     assert.strictEqual(await formatted(), before);
+  });
+
+  test('browser_set_permission answers a permission for the page origin (#711)', async () => {
+    const call = (name, args) => client.call('tools/call', { name, arguments: args });
+    const state = async () => (await call('browser_evaluate', {
+      expression: "navigator.permissions.query({ name: 'geolocation' }).then((s) => s.state)",
+    })).result.content[0].text;
+
+    const granted = await call('browser_set_permission', { name: 'geolocation', state: 'granted' });
+    assert.ok(!granted.result.isError, 'Should not be an error');
+    assert.ok(granted.result.content[0].text.includes(`Permission geolocation set to granted for ${baseURL}`), granted.result.content[0].text);
+    assert.ok((await state()).includes('granted'));
+
+    await call('browser_set_permission', { name: 'geolocation', state: 'prompt' });
+    assert.ok((await state()).includes('prompt'));
+
+    const bad = await call('browser_set_permission', { name: 'geolocation', state: 'allowed' });
+    assert.ok(bad.result.isError, 'An unknown state should be an error');
   });
 
   test('browser_evaluate executes JavaScript', async () => {

@@ -273,9 +273,9 @@ public class Page {
         if (bare) params.addProperty("bare", true);
         JsonObject result = client.send("vibium:page.find", params);
         if (options.resolvedHandle()) {
-            return elementFromResult(result, handleSelector(result), 0);
+            return elementFromResult(result, handleSelector(result), null);
         }
-        return elementFromResult(result, options.css() != null ? options.css() : "", 0, locatorParams(options));
+        return elementFromResult(result, options.css() != null ? options.css() : "", null, locatorParams(options));
     }
 
     /**
@@ -326,7 +326,7 @@ public class Page {
             JsonArray arr = result.has("elements") ? result.getAsJsonArray("elements") : new JsonArray();
             for (int i = 0; i < arr.size(); i++) {
                 JsonObject el = arr.get(i).getAsJsonObject();
-                elements.add(new Element(client, contextId, handleSelector(el), 0, parseElementInfo(el), null));
+                elements.add(new Element(client, contextId, handleSelector(el), null, parseElementInfo(el), null));
             }
             return elements;
         }
@@ -481,7 +481,7 @@ public class Page {
             params.addProperty("timeout", options.timeout());
         }
         JsonObject result = client.send("vibium:page.waitFor", params);
-        return elementFromResult(result, selector, 0);
+        return elementFromResult(result, selector, null);
     }
 
     /** Wait for a JS function to return truthy. */
@@ -590,6 +590,20 @@ public class Page {
         client.send("vibium:page.setContent", params);
     }
 
+    /** Grant ("granted"), deny ("denied") or reset ("prompt") a permission for the page's own origin. */
+    public void setPermission(String name, String state) {
+        setPermission(name, state, null);
+    }
+
+    /** Grant, deny or reset a permission such as "geolocation" for an origin. */
+    public void setPermission(String name, String state, String origin) {
+        JsonObject params = contextParams();
+        params.addProperty("name", name);
+        params.addProperty("state", state);
+        if (origin != null) params.addProperty("origin", origin);
+        client.send("vibium:page.setPermission", params);
+    }
+
     /** Override geolocation. */
     public void setGeolocation(GeoCoords coords) {
         JsonObject params = contextParams();
@@ -688,7 +702,7 @@ public class Page {
 
     // ── HTTP Headers ────────────────────────────────────────────
 
-    /** Set extra HTTP headers for this page. */
+    /** Set extra HTTP headers for all requests in this page. An empty map clears them. */
     public void setHeaders(Map<String, String> headers) {
         JsonObject params = contextParams();
         params.add("headers", GSON.toJsonTree(headers));
@@ -909,11 +923,11 @@ public class Page {
         return params;
     }
 
-    private Element elementFromResult(JsonObject result, String selector, int index) {
+    private Element elementFromResult(JsonObject result, String selector, Integer index) {
         return elementFromResult(result, selector, index, null);
     }
 
-    private Element elementFromResult(JsonObject result, String selector, int index,
+    private Element elementFromResult(JsonObject result, String selector, Integer index,
                                       Map<String, Object> locator) {
         ElementInfo info = parseElementInfo(result);
         return new Element(client, contextId, selector, index, info, locator);
@@ -1133,6 +1147,9 @@ public class Page {
                 return;
             }
         }
+
+        // Another Page object for this context owns the route that matched.
+        if (!matched.isEmpty()) return;
 
         // No matching route — continue the request so the page does not hang
         NETWORK_CALLBACKS.execute(() -> {
