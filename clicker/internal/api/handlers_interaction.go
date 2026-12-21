@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/vibium/clicker/internal/bidi"
 )
@@ -1038,14 +1039,46 @@ func SelectOption(s Session, context string, ep ElementParams, value string) err
 	return nil
 }
 
-// FocusElement resolves an element and focuses it via JS.
+// FocusElement resolves an element, focuses it via JS, and waits until the
+// focus took or the element's timeout passes.
 func FocusElement(s Session, context string, ep ElementParams) error {
+	// One deadline covers finding the element and focus taking, so a field
+	// enabled after load still takes focus.
+	ep = ep.withDefaultTimeout()
+	deadline := time.Now().Add(ep.Timeout)
 	if _, err := ResolveElement(s, context, ep); err != nil {
 		return err
 	}
 	script, args := buildFocusScript(ep)
-	_, err := CallScript(s, context, script, args)
-	return err
+	// The last verdict the script gave, so a transient error at the deadline
+	// does not hide it.
+	last := ""
+	for {
+		resp, err := CallScript(s, context, script, args)
+		var val string
+		if err == nil {
+			val, err = parseScriptResult(resp)
+		}
+		if err == nil && val == "ok" {
+			return nil
+		}
+		// The page's own focus() threw; trying again won't change that.
+		if err == nil && strings.HasPrefix(val, "threw: ") {
+			return fmt.Errorf("focus() %s", val)
+		}
+		if err == nil {
+			last = val
+		} else if commandCanceled(err) {
+			return err
+		}
+		if time.Now().After(deadline) {
+			if last != "" {
+				return fmt.Errorf("timeout after %s: %s", ep.Timeout, last)
+			}
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // ScrollIntoView resolves an element with stability check, which auto-scrolls it into view.
@@ -1360,7 +1393,51 @@ func buildSetValueScript(ep ElementParams, value string) (string, []map[string]i
 // buildFocusScript builds a JS function to focus an element.
 func buildFocusScript(ep ElementParams) (string, []map[string]interface{}) {
 	return buildElActionScript(ep, nil, nil, `
-			el.focus();
+			// A page that overrides focus() decides where focus goes.
+			const native = el.focus === HTMLElement.prototype.focus ||
+				(window.SVGElement && el.focus === SVGElement.prototype.focus) ||
+				(window.MathMLElement && el.focus === MathMLElement.prototype.focus);
+			if (!native) {
+				try {
+					el.focus();
+				} catch (e) {
+					return 'threw: ' + e;
+				}
+				return 'ok';
+			}
+			const focused = () => {
+				let a = el.ownerDocument.activeElement;
+				while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+				return a;
+			};
+			// focus() is a silent no-op on an element that can't take focus, and
+			// may hand focus on: a label to its control, a legend into its
+			// fieldset, a page handler elsewhere.
+			let fired = false;
+			const seen = (e) => { if (e.composedPath().includes(el)) fired = true; };
+			el.ownerDocument.addEventListener('focus', seen, true);
+			const before = focused();
+			try {
+				el.focus();
+			} finally {
+				el.ownerDocument.removeEventListener('focus', seen, true);
+			}
+			const after = focused();
+			const fieldset = el.tagName === 'LEGEND' && el.parentElement && el.parentElement.tagName === 'FIELDSET' ? el.parentElement : null;
+			// Firefox matches :focus-within only in a focused window, so walk up
+			// from the focused element across shadow boundaries instead.
+			const inside = (n, root) => {
+				for (; n; n = n.parentNode || n.host) if (n === root) return true;
+				return false;
+			};
+			// Inside an editor only the editing host takes focus.
+			const handedOn = (el.tagName === 'LABEL' && el.control && inside(after, el.control)) ||
+				(fieldset && inside(after, fieldset)) ||
+				(el.isContentEditable && after && after.isContentEditable && inside(el, after));
+			if (!inside(after, el) && after === before && !fired && !handedOn) {
+				const at = after ? after.tagName.toLowerCase() + (after.id ? '#' + after.id : '') : 'nothing';
+				return 'element did not take focus; focus is still on ' + at;
+			}
 			return 'ok';
 		`)
 }
