@@ -629,6 +629,20 @@ export class Page {
     });
   }
 
+  /**
+   * Grant, deny or reset ('prompt') a browser permission such as
+   * 'geolocation' or 'notifications'. Applies to the page's own origin
+   * unless one is given.
+   */
+  async setPermission(name: string, state: 'granted' | 'denied' | 'prompt', options?: { origin?: string }): Promise<void> {
+    await this.client.send('vibium:page.setPermission', {
+      context: this.contextId,
+      name,
+      state,
+      origin: options?.origin,
+    });
+  }
+
   /** Set the OS browser window size, position, or state. */
   async setWindow(options: {
     width?: number;
@@ -1043,22 +1057,11 @@ export class Page {
     }
   }
 
-  /** Set extra HTTP headers for all requests in this page. */
+  /** Set extra HTTP headers for all requests in this page. An empty object clears them. */
   async setHeaders(headers: Record<string, string>): Promise<void> {
-    const result = await this.client.send<{ intercept: string; headers: unknown }>('vibium:page.setHeaders', {
+    await this.client.send('vibium:page.setHeaders', {
       context: this.contextId,
       headers,
-    });
-
-    // Store the intercept and headers for auto-continue in the event handler
-    this.routes.push({
-      pattern: '**',
-      handler: (route: Route) => {
-        // Merge custom headers with original request headers
-        const merged = { ...route.request.headers(), ...headers };
-        route.continue({ headers: merged });
-      },
-      interceptId: result.intercept,
     });
   }
 

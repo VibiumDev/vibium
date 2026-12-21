@@ -755,6 +755,15 @@ class Page:
             "context": self._context_id, **coords,
         })
 
+    async def set_permission(self, name: str, state: str, origin: Optional[str] = None) -> None:
+        """Grant ("granted"), deny ("denied") or reset ("prompt") a browser
+        permission such as "geolocation" or "notifications". Applies to the
+        page's own origin unless one is given."""
+        params: Dict[str, Any] = {"context": self._context_id, "name": name, "state": state}
+        if origin is not None:
+            params["origin"] = origin
+        await self._client.send("vibium:page.setPermission", params)
+
     async def set_window(self, **options: Any) -> None:
         """Set the OS browser window size, position, or state."""
         await self._client.send("vibium:page.setWindow", options)
@@ -863,20 +872,9 @@ class Page:
         self._response_callbacks.append(fn)
 
     async def set_headers(self, headers: Dict[str, str]) -> None:
-        """Set extra HTTP headers for all requests in this page."""
-        result = await self._client.send("vibium:page.setHeaders", {
+        """Set extra HTTP headers for all requests in this page. An empty dict clears them."""
+        await self._client.send("vibium:page.setHeaders", {
             "context": self._context_id, "headers": headers,
-        })
-
-        def _header_handler(route: Route) -> None:
-            merged = {**route.request.headers(), **headers}
-            import asyncio
-            asyncio.ensure_future(route.continue_(headers=merged))
-
-        self._routes.append({
-            "pattern": "**",
-            "handler": _header_handler,
-            "interceptId": result["intercept"],
         })
 
     def on_web_socket(self, fn: Callable[[WebSocketInfo], None]) -> None:
