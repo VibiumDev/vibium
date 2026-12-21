@@ -180,7 +180,7 @@ describe('MCP Server: Protocol', () => {
     assert.match(response.result.protocolVersion, /^\d{4}-\d{2}-\d{2}$/);
   });
 
-  test('tools/list returns all 93 tools including Check, Run, Say and Listen', async () => {
+  test('tools/list returns all 94 tools including Check, Run, Say and Listen', async () => {
     const response = await client.call('tools/list', {});
 
     assert.ok(response.result, 'Should have result');
