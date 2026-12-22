@@ -350,6 +350,7 @@ func newRootCmd(progName string) (root, run *cobra.Command) {
 	rootCmd.AddCommand(newPermissionCmd())
 	rootCmd.AddCommand(newContentCmd())
 	rootCmd.AddCommand(newMediaCmd())
+	rootCmd.AddCommand(newOfflineCmd())
 
 	rootCmd.Version = version
 	rootCmd.SetVersionTemplate(progName + " v{{.Version}}\n")
