@@ -656,7 +656,13 @@ func filterCookiesByURLs(cookies []map[string]interface{}, urls []string) []map[
 	for _, cookie := range cookies {
 		domain, _ := cookie["domain"].(string)
 		path, _ := cookie["path"].(string)
+		secure, _ := cookie["secure"].(bool)
 		for _, u := range parsed {
+			// A Secure cookie is only ever sent to a secure-scheme URL, so it
+			// does not apply to an http(s)-filtered plain URL.
+			if secure && u.Scheme != "https" && u.Scheme != "wss" {
+				continue
+			}
 			if domainMatches(domain, u.Hostname()) && pathMatches(path, u.Path) {
 				filtered = append(filtered, cookie)
 				break
@@ -693,7 +699,15 @@ func pathMatches(cookiePath, urlPath string) bool {
 	if urlPath == "" {
 		urlPath = "/"
 	}
-	return strings.HasPrefix(urlPath, cookiePath)
+	if urlPath == cookiePath {
+		return true
+	}
+	// A prefix only matches at a path-segment boundary: /foo matches
+	// /foo/bar, not /foobar (RFC 6265 path-match).
+	if strings.HasPrefix(urlPath, cookiePath) {
+		return strings.HasSuffix(cookiePath, "/") || urlPath[len(cookiePath)] == '/'
+	}
+	return false
 }
 
 // findContextForUserContext finds a browsing context (page) in the given user context.
