@@ -808,7 +808,9 @@ describe.requires('navigation-capture')('Sync API: Capture navigation', () => {
     const result = vibe.capture.navigation(() => {
       vibe.find({ css: '#link' }).click();
     });
-    assert.ok(result.url.includes('/page2'), `Should include /page2, got: ${result.url}`);
+    assert.strictEqual(typeof result, 'string',
+      'navigation capture should return a URL string, matching async and Python (#925)');
+    assert.ok(result.includes('/page2'), `Should include /page2, got: ${result}`);
   });
 });
 

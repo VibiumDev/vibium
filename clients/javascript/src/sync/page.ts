@@ -232,7 +232,7 @@ export class PageSync {
   get capture(): {
     response(pattern: string, fn?: () => void, options?: { timeout?: number }): { url: string; status: number; headers: Record<string, string>; body: string | null };
     request(pattern: string, fn?: () => void, options?: { timeout?: number }): { url: string; method: string; headers: Record<string, string>; postData: string | null };
-    navigation(fn?: () => void, options?: { timeout?: number }): { url: string };
+    navigation(fn?: () => void, options?: { timeout?: number }): string;
     download(fn?: () => void, options?: { timeout?: number }): DownloadData;
     dialog(fn?: () => void, options?: { timeout?: number }): { type: string; message: string; defaultValue: string };
     event(name: string, fn?: () => void, options?: { timeout?: number }): unknown;
