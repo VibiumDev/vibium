@@ -97,6 +97,27 @@ func TestGenerateRejectsUnknownLanguage(t *testing.T) {
 	}
 }
 
+// element.type carries the typed text under the wire key "value"; it must be
+// emitted, not dropped or replaced by a text-filter locator's text (#909).
+func TestGenerateElementType(t *testing.T) {
+	steps := []Step{
+		action("vibium:element.type", map[string]interface{}{"selector": "#q", "value": "hello world"}),
+		action("vibium:element.type", map[string]interface{}{"text": "Comment", "value": "my review"}),
+	}
+	js, err := Generate(steps, "javascript")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"await vibe.find({ css: '#q' }).type('hello world');\n",
+		"await vibe.find({ text: 'Comment' }).type('my review');\n",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("generated JS missing %q\n---\n%s", want, js)
+		}
+	}
+}
+
 func TestGenerateSpecialActions(t *testing.T) {
 	steps := []Step{
 		action("vibium:element.set", map[string]interface{}{"selector": "#opt", "value": false}),
