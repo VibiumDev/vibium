@@ -338,7 +338,7 @@ func semanticMatchesHelper() string {
 				// el.matches cannot take a pierce selector; resolve it first.
 				if (selector && selector.indexOf('>>') !== -1 && !xpath) {
 					return pierceQueryAll(root, selector).filter((el) =>
-						matches(el, '', role, text, label, placeholder, alt, title, testid));
+						matches(el, '', role, text, label, placeholder, alt, title, testid) && !el.closest('head'));
 				}
 				const found = [];
 				if (xpath) {
@@ -358,7 +358,12 @@ func semanticMatchesHelper() string {
 						}
 					}
 				}
-				return found;
+				// A <head> <title>/<style>/<script> can satisfy a text or name
+				// filter but is never an interaction target. Every surface that
+				// resolves a semantic locator shares this list, so the find and
+				// action paths would otherwise number their matches differently
+				// and an index-ref could hit the wrong element (#913).
+				return found.filter((el) => !el.closest('head'));
 			}
 
 			function pickBest(found, text) {
