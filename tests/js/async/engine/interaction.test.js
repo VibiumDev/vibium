@@ -204,6 +204,14 @@ describe('Interaction: Select', () => {
     `);
     assert.strictEqual(value, '2', 'selectOption should set dropdown value');
   });
+
+  test('selectOption by label picks the matched option with duplicate values (#921)', async () => {
+    const vibe = await bro.page();
+    await vibe.setContent('<select id="s"><option value="x">Apple</option><option value="x">Banana</option></select>');
+    await (await vibe.find({ css: '#s' })).selectOption('Banana');
+    const idx = await vibe.evaluate("document.querySelector('#s').selectedIndex");
+    assert.strictEqual(idx, 1, 'Banana (index 1) must be selected, not the first option sharing value "x"');
+  });
 });
 
 describe('Interaction: Focus', () => {
