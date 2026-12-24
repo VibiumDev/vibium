@@ -99,6 +99,7 @@ build: build-go build-js build-java
 embeds:
 	cp skills/browser/SKILL.md clicker/cmd/clicker/SKILL.md
 	cp skills/check/SKILL.md clicker/cmd/clicker/CHECK_SKILL.md
+	cp skills/phone/SKILL.md clicker/cmd/clicker/PHONE_SKILL.md
 	cp config/ai.env clicker/cmd/clicker/AI_ENV_TEMPLATE
 	cp config/cloud-browser.env clicker/cmd/clicker/CLOUD_ENV_TEMPLATE
 
