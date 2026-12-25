@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +135,54 @@ func TestBrowserObservationsRedactKnownSecretsInConsoleText(t *testing.T) {
 	}
 	if !strings.Contains(text, "[REDACTED]") {
 		t.Fatalf("console observation lost its text instead of masking it: %q", text)
+	}
+}
+
+// Credential headers and query names that cloud and forge APIs use. A page
+// that calls one of these APIs must not leave the value in the exported trace.
+func TestRecordingRedactsVendorCredentialNames(t *testing.T) {
+	names := []string{
+		"X-Goog-Api-Key", "X-Auth-Token", "X-Amz-Security-Token",
+		"X-Access-Token", "x-functions-key", "Private-Token",
+		"X-GitHub-Token", "api_secret", "X-Amz-Signature",
+	}
+	headers := make([]interface{}, 0, len(names)+1)
+	query := url.Values{"item": {"1"}}
+	for i, name := range names {
+		if !secretField(name) {
+			t.Errorf("secretField(%q) = false, want true", name)
+		}
+		headers = append(headers, map[string]interface{}{"name": name, "value": fmt.Sprintf("HEADER-SENTINEL-%d", i)})
+		query.Set(name, fmt.Sprintf("QUERY-SENTINEL-%d", i))
+	}
+	headers = append(headers, map[string]interface{}{"name": "X-Amz-Date", "value": "20260101T000000Z"})
+	event := map[string]interface{}{"type": "resource-snapshot", "snapshot": map[string]interface{}{"request": map[string]interface{}{
+		"url":     "https://example.com/object?" + query.Encode(),
+		"headers": headers,
+	}}}
+	data, err := marshalRecordingEvent(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range names {
+		for _, kind := range []string{"HEADER", "QUERY"} {
+			if strings.Contains(string(data), fmt.Sprintf("%s-SENTINEL-%d", kind, i)) {
+				t.Errorf("%s leaked as a %s value", name, strings.ToLower(kind))
+			}
+		}
+	}
+	if !strings.Contains(string(data), "20260101T000000Z") || !strings.Contains(string(data), "item=1") {
+		t.Fatal("removed useful evidence")
+	}
+
+	// Names that only look like the ones above must stay readable.
+	plain := []string{
+		"X-Amz-Date", "X-Amz-Algorithm", "X-Amz-Credential", "X-Amz-SignedHeaders",
+		"X-Goog-Api-Client", "X-GitHub-Event", "X-GitHub-Delivery", "X-Request-Id",
+	}
+	for _, name := range plain {
+		if secretField(name) {
+			t.Errorf("secretField(%q) = true, want false", name)
+		}
 	}
 }

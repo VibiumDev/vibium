@@ -31,7 +31,8 @@ func secretField(name string) bool {
 	name = strings.ToLower(strings.NewReplacer("-", "", "_", "", " ", "").Replace(name))
 	switch name {
 	case "authorization", "proxyauthorization", "cookie", "setcookie", "password", "passwd", "apikey", "xapikey", "accesstoken", "refreshtoken", "idtoken", "token", "clientsecret",
-		"secret", "bearer", "csrf", "csrftoken", "xsrftoken", "xxsrftoken", "xcsrftoken", "sessionid", "sessiontoken", "sessionkey", "authtoken", "privatekey":
+		"secret", "bearer", "csrf", "csrftoken", "xsrftoken", "xxsrftoken", "xcsrftoken", "sessionid", "sessiontoken", "sessionkey", "authtoken", "privatekey",
+		"xgoogapikey", "xauthtoken", "xamzsecuritytoken", "xaccesstoken", "xfunctionskey", "privatetoken", "xgithubtoken", "apisecret", "xamzsignature":
 		return true
 	}
 	return false
