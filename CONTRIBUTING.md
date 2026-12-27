@@ -153,16 +153,9 @@ After building, you can test the JS client in a Node REPL:
 cd clients/javascript && node
 ```
 
-```javascript
-// Option 1: require sync API (REPL-friendly)
-const { browser } = require('./dist/sync')
-
-// Option 2: dynamic import async API
-const { browser } = await import('./dist/index.mjs')
-
-// Option 3: static import async API (in .mjs files)
-import { browser } from './dist/index.mjs'
-```
+Choose one of the examples below and paste it into a fresh REPL. Each example
+loads `browser` itself. The sync example uses `require`, and the async example
+uses dynamic `import()` so it works in the REPL.
 
 Sync example:
 
@@ -200,9 +193,13 @@ const title = await vibe.evaluate('document.title')
 console.log('Page title:', title)
 
 const shot = await vibe.screenshot()
-require('fs').writeFileSync('test.png', shot)
+const { writeFile } = await import('node:fs/promises')
+await writeFile('test.png', shot)
 await bro.stop()
 ```
+
+To run the async example as a `.mjs` file in `clients/javascript`, you can
+replace its first line with `import { browser } from './dist/index.mjs'`.
 
 ---
 
