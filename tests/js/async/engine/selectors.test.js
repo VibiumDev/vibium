@@ -120,6 +120,23 @@ describe('Selector Strategies', () => {
     }
   });
 
+  test('findAll index resolves past a <head> match the find path filters out (#913)', async () => {
+    try {
+      await vibe.setContent('<button id="real" onclick="window.__hit = this.id">Target</button>');
+      // A <head> <title> matches the text filter but is dropped from find/findAll;
+      // the interaction path used to keep it, shifting every later index.
+      await vibe.evaluate("document.title = 'Target'");
+      const els = await vibe.findAll({ text: 'Target' });
+      assert.ok(els.length >= 1, 'findAll should return the button');
+      // The button is the deepest match; acting on it must hit #real, not the
+      // <head> <title> that find filtered out of the index space.
+      await els[els.length - 1].click();
+      assert.strictEqual(await vibe.evaluate('window.__hit || null'), 'real');
+    } finally {
+      await vibe.go(`${baseURL}/selectors`);
+    }
+  });
+
   test('xpath finds nested element', async () => {
     const el = await vibe.find({ xpath: '//div[@class="container"]/span' });
     assert.ok(el, 'Should find nested element by xpath');
