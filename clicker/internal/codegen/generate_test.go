@@ -103,6 +103,8 @@ func TestGenerateElementType(t *testing.T) {
 	steps := []Step{
 		action("vibium:element.type", map[string]interface{}{"selector": "#q", "value": "hello world"}),
 		action("vibium:element.type", map[string]interface{}{"text": "Comment", "value": "my review"}),
+		// The CLI and MCP record the typed text under "text".
+		action("vibium:element.type", map[string]interface{}{"selector": "#cli", "text": "from the cli", "timeout": float64(30000)}),
 	}
 	js, err := Generate(steps, "javascript")
 	if err != nil {
@@ -111,6 +113,7 @@ func TestGenerateElementType(t *testing.T) {
 	for _, want := range []string{
 		"await vibe.find({ css: '#q' }).type('hello world');\n",
 		"await vibe.find({ text: 'Comment' }).type('my review');\n",
+		"await vibe.find({ css: '#cli' }).type('from the cli');\n",
 	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("generated JS missing %q\n---\n%s", want, js)

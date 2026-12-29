@@ -210,8 +210,12 @@ func mapAction(s Step) (c *call, skip bool, note string) {
 	}
 	switch group {
 	case "element":
-		if params, ok := elementArgs[method]; ok {
-			return &call{element: locatorFromParams(s.Params), method: method, args: argValues(s.Params, params)}, false, ""
+		if names, ok := elementArgs[method]; ok {
+			params := s.Params
+			if method == "type" {
+				params = typeParams(params)
+			}
+			return &call{element: locatorFromParams(params), method: method, args: argValues(params, names)}, false, ""
 		}
 		if method == "set" {
 			var args []interface{}
@@ -298,6 +302,22 @@ func argValues(params map[string]interface{}, names []string) []interface{} {
 		args = append(args, v)
 	}
 	return args
+}
+
+// typeParams reads the typed text as the engine does: "value", else "text", which is then not a filter.
+func typeParams(params map[string]interface{}) map[string]interface{} {
+	if _, ok := params["value"].(string); ok {
+		return params
+	}
+	out := make(map[string]interface{}, len(params))
+	for k, v := range params {
+		out[k] = v
+	}
+	if text, ok := out["text"]; ok {
+		out["value"] = text
+		delete(out, "text")
+	}
+	return out
 }
 
 func locatorFromParams(params map[string]interface{}) *locator {
