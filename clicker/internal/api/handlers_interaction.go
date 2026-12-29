@@ -1268,9 +1268,8 @@ func buildSelectOptionScript(ep ElementParams, value string) (string, []map[stri
 			const match = opts.find(o => o.value === value)
 				|| opts.find(o => ((o.label || o.text || '').trim() === value));
 			if (!match) return 'no <option> matches "' + value + '"';
-			// Select the matched option itself; el.value selects the first option
-			// sharing that value, the wrong one when option values are duplicated.
-			match.selected = true;
+			// By index: el.value picks the first option sharing a value, and option.selected adds to a multiple select.
+			el.selectedIndex = match.index;
 			el.dispatchEvent(new Event('input', { bubbles: true }));
 			el.dispatchEvent(new Event('change', { bubbles: true }));
 			return 'ok';
