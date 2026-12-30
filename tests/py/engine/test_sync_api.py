@@ -883,6 +883,34 @@ def test_capture_event_navigation(bro, test_server):
     vibe.close()
 
 
+@pytest.mark.capability("dialogs")
+def test_capture_event_dialog_fn_blocking_alert(bro, test_server):
+    """capture.event("dialog") must behave like capture.dialog: auto-dismiss the
+    dialog and return a dict, not a raw async Dialog that deadlocks on a
+    blocking alert (#915, #146)."""
+    vibe = bro.new_page()
+    vibe.go(test_server)
+    result = vibe.capture.event("dialog", lambda: vibe.evaluate('alert("via event")'))
+    assert isinstance(result, dict), f"expected a dict, got {type(result)}"
+    assert result["type"] == "alert"
+    assert result["message"] == "via event"
+    # The dialog was dismissed, so the page must answer again.
+    assert vibe.evaluate("1 + 1") == 2
+    vibe.close()
+
+
+@pytest.mark.capability("network")
+def test_capture_event_response_returns_sync_dict(bro, test_server):
+    """capture.event("response") must return a sync dict with a string body,
+    not a raw async Response whose body() is a coroutine (#915)."""
+    vibe = bro.new_page()
+    vibe.go(test_server + "/fetch")
+    result = vibe.capture.event("response", lambda: vibe.evaluate("doFetch()"))
+    assert isinstance(result, dict), f"expected a dict, got {type(result)}"
+    assert isinstance(result["body"], str)
+    vibe.close()
+
+
 # ===========================================================================
 # Checkpoint (1)
 # ===========================================================================
