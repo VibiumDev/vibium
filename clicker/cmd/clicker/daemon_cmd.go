@@ -257,7 +257,8 @@ func runDaemonForeground(idleTimeout time.Duration, connectFlag string, headerFl
 
 	// Reclaim Chrome profile dirs orphaned by earlier crashed/killed sessions
 	// (parallel-safe: the minAge filter skips any live sibling's dir).
-	browser.CleanupOrphanedBrowserTempDirs(time.Minute)
+	// In the background: thousands of dirs take longer than the client waits.
+	go browser.CleanupOrphanedBrowserTempDirs(time.Minute)
 
 	if daemon.IsRunning() {
 		fmt.Fprintln(os.Stderr, "Daemon is already running.")

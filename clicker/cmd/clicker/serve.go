@@ -32,7 +32,8 @@ func newServeCmd() *cobra.Command {
 
 			// Reclaim Chrome profile dirs orphaned by earlier crashed/killed
 			// sessions (parallel-safe: the minAge filter skips live siblings).
-			browser.CleanupOrphanedBrowserTempDirs(time.Minute)
+			// In the background: thousands of dirs take longer than the client waits.
+			go browser.CleanupOrphanedBrowserTempDirs(time.Minute)
 
 			// Create router to manage browser sessions
 			router := api.NewRouter(engineName, headless, "", nil, nil)
