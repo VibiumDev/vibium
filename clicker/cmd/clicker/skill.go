@@ -16,12 +16,15 @@ var skillMD string
 //go:embed CHECK_SKILL.md
 var checkSkillMD string
 
+//go:embed PHONE_SKILL.md
+var phoneSkillMD string
+
 func newSkillCmd() *cobra.Command {
 	var stdout bool
 	var agent string
 
 	cmd := &cobra.Command{
-		Use:   "add-skill [browser|check]",
+		Use:   "add-skill [browser|check|phone]",
 		Short: "Install a Vibium skill for Grok and Claude Code",
 		Example: `  vibium add-skill
   # Installs for each agent already present (~/.claude, ~/.grok, or $GROK_HOME)
@@ -29,13 +32,16 @@ func newSkillCmd() *cobra.Command {
   vibium add-skill check --agent all
   # Installs the check skill for both agents, creating their directories
 
+  vibium add-skill phone
+  # Installs the skill for driving a real phone
+
   vibium add-skill --agent grok
   # Grok only ($GROK_HOME/skills or ~/.grok/skills)
 
   vibium add-skill check --stdout
   # Print skill content to stdout`,
 		Args:      cobra.MaximumNArgs(1),
-		ValidArgs: []string{"browser", "check"},
+		ValidArgs: []string{"browser", "check", "phone"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := "browser"
 			if len(args) == 1 {
@@ -46,8 +52,10 @@ func newSkillCmd() *cobra.Command {
 			case "browser":
 			case "check":
 				content = checkSkillMD
+			case "phone":
+				content = phoneSkillMD
 			default:
-				return fmt.Errorf("unknown skill %q; choose browser or check", name)
+				return fmt.Errorf("unknown skill %q; choose browser, check or phone", name)
 			}
 			if stdout {
 				fmt.Fprint(cmd.OutOrStdout(), content)

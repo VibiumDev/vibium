@@ -44,9 +44,10 @@ dist/
 clicker/bin/
 clicker/clicker
 
-# Embedded skills (copied from skills/browser/ and skills/check/ at build time)
+# Embedded skills (copied from skills/ at build time)
 clicker/cmd/clicker/SKILL.md
 clicker/cmd/clicker/CHECK_SKILL.md
+clicker/cmd/clicker/PHONE_SKILL.md
 clicker/cmd/clicker/AI_ENV_TEMPLATE
 clicker/cmd/clicker/CLOUD_ENV_TEMPLATE
 

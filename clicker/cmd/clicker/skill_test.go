@@ -25,6 +25,7 @@ func TestSkillInstallation(t *testing.T) {
 		{"browser", nil},
 		{"browser", []string{"browser"}},
 		{"check", []string{"check"}},
+		{"phone", []string{"phone"}},
 	} {
 		name := tc.name
 		cmd := newSkillCmd()
